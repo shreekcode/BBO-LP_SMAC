@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Environments
+.venv/
+venv/
+env/
+
+# SMAC / experiment outputs
+smac3_output/
+results/
+*.log
+
+# Plots (keep figures/ if curated, ignore scratch)
+analysis/_scratch/
+*.png.tmp
+
+# OpenML cache
+.openml/
+
+# OS
+.DS_Store

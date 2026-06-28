@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bbo-lp-smac"
+version = "0.1.0"
+description = "Batch Bayesian Optimization via Local Penalization for SMAC3"
+requires-python = ">=3.10"
+readme = "README.md"
+dependencies = [
+    "smac==2.4.0",
+    "scikit-learn==1.6.1",  # SMAC 2.4.0: needs >=1.6.1 and sklearn.tree._tree.DTYPE
+    "numpy<2",
+    "scipy",
+    "pyarrow<17",
+    "dask[distributed]",
+    "openml",
+    "pandas",
+    "matplotlib",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["bbo_lp_smac"]
+
+[tool.pytest.ini_options]
+# Lets `from bbo_lp_smac import ...` work without an editable install.
+pythonpath = ["."]
+testpaths = ["tests"]
