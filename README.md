@@ -29,6 +29,17 @@ SMAC3 is an **installed dependency**, used unmodified. We subclass public extens
 The only GP-specific gap (GPyOpt estimates `L̂` from the GP gradient; SMAC's RF has no gradient) is
 handled by estimating `L̂` directly from data.
 
+## Two parallel execution modes
+
+| Mode | How | Semantics |
+|---|---|---|
+| **Async (default)** | `facade.optimize()` — SMAC's native loop | *Pipelined*: the moment a worker frees up, the next config is dispatched; batch members are never all in flight simultaneously. Maximises throughput. |
+| **Sync (`--sync`)** | `sync_driver.optimize_synchronous()` via ask/tell | *Barrier per batch*: ask `nb` configs from one surrogate fit, evaluate all `nb` in parallel, wait for **all** to finish, tell, refit. Matches LP's "all `nb` pending simultaneously" assumption exactly, at the cost of a straggler penalty per round. |
+
+```bash
+python experiments/run_experiment.py --target rf --task-id 31 --method lp --batch-size 10 --walltime 300 --sync
+```
+
 ## Layout
 
 ```
@@ -37,8 +48,10 @@ bbo_lp_smac/
   local_penalization_maximizer.py # LocalPenalizationMaximizer
   baselines.py                    # TopKMaximizer, RandomBatchMaximizer (ablations)
   facade.py                       # BatchLPFacade
+  sync_driver.py                  # strictly-synchronous batch driver (barrier per batch)
   targets.py                      # synthetic functions + sklearn-RF-on-OpenML
-experiments/run_experiment.py     # experiment driver + configs/
+experiments/run_experiment.py     # one run (--sync switches async -> synchronous batches)
+experiments/run_grid.py           # sweep methods × batch sizes × seeds (forwards --sync)
 analysis/plot_results.py          # quality vs wall-clock / #batches, diversity
 scripts/standalone_loop.py        # thin Algorithm-1 driver (debug the math)
 tests/                            # penalizer / distance / diversity unit tests

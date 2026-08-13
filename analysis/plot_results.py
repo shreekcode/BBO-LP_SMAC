@@ -39,7 +39,9 @@ def _label(method: str, nb: int) -> str:
 def load_runs(tag_dir: Path):
     """Return dict[(method, nb)] -> list of DataFrames (one per seed)."""
     runs: dict[tuple[str, int], list[pd.DataFrame]] = defaultdict(list)
-    for csv_path in sorted(tag_dir.glob("*.csv")):
+    # rglob: results may be flat (results/<tag>/*.csv) or nested per-run
+    # (results/<tag>/nb<..>_seed<..>/wall<..>/trial<..>/*.csv).
+    for csv_path in sorted(tag_dir.rglob("*.csv")):
         m = _NAME_RE.match(csv_path.stem)
         if not m:
             continue

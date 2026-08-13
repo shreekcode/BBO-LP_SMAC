@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from smac import Scenario  # noqa: E402
 
 from bbo_lp_smac.facade import BatchLPFacade  # noqa: E402
+from bbo_lp_smac.sync_driver import optimize_synchronous  # noqa: E402
 from bbo_lp_smac.trajectory import TrajectoryCallback  # noqa: E402
 from bbo_lp_smac import targets  # noqa: E402
 
@@ -56,6 +57,9 @@ def parse_args(argv=None):
     p.add_argument("--L-mode", default="grad", choices=["grad", "data"])
     p.add_argument("--ucb-beta", type=float, default=4.0,
                    help="LCB beta; kappa = sqrt(beta) (paper used kappa=2 -> beta=4)")
+    p.add_argument("--sync", action="store_true",
+                   help="strictly synchronous batches (barrier: evaluate all nb, "
+                        "then refit) instead of SMAC's pipelined-async loop")
     p.add_argument("--out", default="results")
     return p.parse_args(argv)
 
@@ -82,7 +86,7 @@ def main(argv=None):
         tag += f"t{args.task_id}"
     run_name = f"{args.method}_{args.acq}_nb{batch_size}_seed{args.seed}"
 
-    out_dir = Path(args.out) / tag
+    out_dir = Path(args.out) / f"{tag}_{args.acq}" / f"nb{batch_size}_seed{args.seed}" / f"wall{args.walltime if args.walltime is not None else 'inf'}" /  f"trial{args.n_trials if args.n_trials is not None else 'inf'}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     scenario = Scenario(
@@ -109,7 +113,15 @@ def main(argv=None):
     )
 
     t0 = time.time()
-    incumbent = smac.optimize()
+    if args.sync:
+        incumbent = optimize_synchronous(
+            smac,
+            batch_size,
+            n_trials=args.n_trials if args.walltime is None else None,
+            walltime=args.walltime,
+        )
+    else:
+        incumbent = smac.optimize()
     wall = time.time() - t0
     best_cost = smac.runhistory.get_cost(incumbent)
 
@@ -125,7 +137,7 @@ def main(argv=None):
         "target": args.target, "tag": tag, "method": args.method, "acq": args.acq,
         "batch_size": batch_size, "n_workers": n_workers, "seed": args.seed,
         "n_trials": len(traj.rows), "walltime": wall, "best_cost": best_cost,
-        "target_meta": meta, "cpu_count": os.cpu_count(),
+        "sync": args.sync, "target_meta": meta, "cpu_count": os.cpu_count(),
     }
     with open(out_dir / f"{run_name}.json", "w") as f:
         json.dump(meta_out, f, indent=2, default=str)

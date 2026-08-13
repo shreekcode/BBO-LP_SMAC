@@ -16,6 +16,7 @@ env/
 # SMAC / experiment outputs
 smac3_output/
 results/
+results_*/
 *.log
 
 # Plots (keep figures/ if curated, ignore scratch)

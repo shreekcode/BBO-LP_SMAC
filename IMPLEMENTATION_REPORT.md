@@ -99,8 +99,9 @@ available cores).
 | `bbo_lp_smac/facade.py` | `BatchLPFacade(HyperparameterOptimizationFacade)` — wires acquisition (EI / UCB-as-LCB), chosen maximizer, and `ConfigSelector(retrain_after=nb)`. `nb=1` ⇒ true sequential BO. |
 | `bbo_lp_smac/targets.py` | Synthetic (`branin`, `cosines`, `gsobol`) and headline `rf_cv_error` (sklearn RF CV error on an OpenML task). Picklable for Dask workers; per-process dataset cache. RF space is mixed numeric/categorical with a real conditional (`max_samples` active iff `bootstrap`). |
 | `bbo_lp_smac/trajectory.py` | `TrajectoryCallback` logging `(walltime, n_trials, cost, incumbent_cost)` via `on_tell_end`. |
-| `experiments/run_experiment.py` | One run: build target+scenario(`n_workers=nb`)+facade, `optimize()`, save trajectory CSV + meta JSON. Forces clean exit to skip SMAC's ~60s Dask `__del__` teardown. |
-| `experiments/run_grid.py` | Sweep methods × batch sizes × seeds as subprocesses. |
+| `bbo_lp_smac/sync_driver.py` | `optimize_synchronous(smac, nb, …)` — strictly-synchronous batch driver. Per round: `ask()` × `nb` (drains one penalised batch from a single surrogate fit, since `retrain_after=nb`), submit all `nb` to SMAC's runner, **barrier** (`wait()` until every trial returns), then `tell()` × `nb` (fires callbacks, triggers the refit). Reuses the facade's ask/tell and the stock Dask/serial runner — nothing reimplemented. |
+| `experiments/run_experiment.py` | One run: build target+scenario(`n_workers=nb`)+facade, then `optimize()` (async, default) or `optimize_synchronous()` (`--sync`); save trajectory CSV + meta JSON (records `"sync"`). Output nested as `results/<tag>_<acq>/nb<nb>_seed<s>/wall<w>/trial<t>/`. Forces clean exit to skip SMAC's ~60s Dask `__del__` teardown. |
+| `experiments/run_grid.py` | Sweep methods × batch sizes × seeds as subprocesses; forwards `--sync` to every run. |
 | `analysis/plot_results.py` | Aggregate CSVs → incumbent vs wall-clock and vs #trials (mean ± std over seeds) + summary table. |
 | `scripts/standalone_loop.py` | 1-D Fig-2-style visualisation of the penalisation loop. |
 | `scripts/smoke_test.py` | SMAC sequential + parallel sanity check. |
@@ -206,6 +207,12 @@ python analysis/plot_results.py --tag cosines
 python experiments/run_grid.py --target rf --task-id 31 --acq UCB \
     --methods seq lp --batch-sizes 5 10 --seeds 0 1 --walltime 600
 python analysis/plot_results.py --tag rft31
+
+# same sweep with strictly synchronous batches (barrier per round); seq is skipped
+# because nb=1 makes sync == async by definition
+python experiments/run_grid.py --target rf --task-id 31 --acq UCB \
+    --methods lp topk random --batch-sizes 2 5 10 --seeds 0 1 --walltime 300 \
+    --sync --out results_sync
 ```
 
 ## 2.8 Deviations from the plan & rationale
@@ -221,8 +228,18 @@ python analysis/plot_results.py --tag rft31
   already somewhat diverse).
 - **Primary engine is `facade.optimize()` with `n_workers=nb`** (SMAC's native parallel
   loop), not a hand-rolled synchronous batch loop. This is the faithful "integrated into
-  SMAC" path; it is *pipelined-asynchronous* (refit every `nb`, configs drip to workers).
-  A strictly synchronous loop via `ask`/`tell` is documented as an alternative.
+  SMAC" path; it is *pipelined-asynchronous* (refit every `nb`, configs drip to workers —
+  the moment one worker finishes, a fresh trial is asked and submitted). Note this bends
+  LP's assumption that all `nb` batch points are pending simultaneously.
+- **A strictly synchronous driver was additionally implemented** (`bbo_lp_smac/sync_driver.py`,
+  enabled per run with `--sync`): ask `nb` → submit all → barrier until *all* return →
+  tell all → refit. This restores LP's batch semantics exactly (Algorithm 1's
+  "fit once, penalise `nb` times, evaluate the batch in parallel"). Verified on the
+  cosines target: the trajectory CSV shows results landing in tight clusters of exactly
+  `nb` per round (barrier working), vs. per-trial staggered timestamps in async mode.
+  Trade-off: each sync round is as slow as its slowest evaluation (straggler penalty),
+  so async completes more trials per wall-clock second — async favours throughput
+  (helps top-k), sync favours clean batch diversity (helps LP).
 - **GP / BlackBoxFacade cross-check deferred** — RF (the SMAC default and the seminar's
   framing) is the implemented surrogate.
 
@@ -234,8 +251,9 @@ python analysis/plot_results.py --tag rft31
   with default-imputed inactives — a pragmatic heuristic, not a learned metric.
 - The selection is greedy (no batch-level optimality guarantee) — by design (this is the
   cheap heuristic BBO-LP trades against the intractable joint objective).
-- The native loop is asynchronous-pipelined; a strict synchronous ask/tell driver would
-  give cleaner "per-batch" semantics for the `nb`-effect study.
+- The strict synchronous ask/tell driver (`--sync`) is implemented and verified, but the
+  full sync-vs-async sweep on the RF target (to quantify the straggler penalty vs. the
+  batch-diversity gain per method) is still to be run and plotted.
 - Multi-instance algorithm configuration (vs. single-instance HPO) would re-introduce the
   intensifier's incumbent-racing; the `ask`/`tell` driver is the fallback there.
 - Stretch goal (evolutionary population baseline) not implemented.

@@ -37,6 +37,8 @@ def parse_args(argv=None):
     p.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     p.add_argument("--n-trials", type=int, default=120)
     p.add_argument("--walltime", type=float, default=None)
+    p.add_argument("--sync", action="store_true",
+                   help="pass --sync to every run (strictly synchronous batches)")
     p.add_argument("--out", default="results")
     return p.parse_args(argv)
 
@@ -59,6 +61,8 @@ def build_cmd(args, method, batch_size, seed):
         cmd += ["--dim", str(args.dim)]
     if args.target == "rf":
         cmd += ["--task-id", str(args.task_id), "--n-folds", str(args.n_folds)]
+    if args.sync:
+        cmd += ["--sync"]
     return cmd
 
 
