@@ -1,9 +1,3 @@
-"""A SMAC callback that records the incumbent-vs-wall-clock trajectory.
-
-This is the data behind the primary metric ("best value found within a fixed
-wall-clock budget"). After ``optimize()`` returns, read ``callback.rows``.
-"""
-
 from __future__ import annotations
 
 import time
@@ -19,7 +13,7 @@ def _as_scalar(cost) -> float:
 
 
 class TrajectoryCallback(Callback):
-    """Logs ``(walltime, n_trials, cost, incumbent_cost)`` after every evaluation."""
+    #Logs (walltime, n_trials, cost, incumbent_cost) after every evaluation.
 
     def __init__(self) -> None:
         self._t0: float | None = None

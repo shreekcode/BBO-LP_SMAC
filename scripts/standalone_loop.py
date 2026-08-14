@@ -1,38 +1,24 @@
-"""Standalone 1-D visualization of the maximization-penalization loop.
-
-Reproduces the spirit of González et al. (2016), Fig. 2: on a trained surrogate,
-repeatedly take the argmax of the (penalized) acquisition and then multiply by a
-local penalizer around the chosen point, driving each successive pick toward a
-different mode. Writes a 3-panel figure.
-
-This is a debug/teaching aid built directly on ``bbo_lp_smac.penalizer`` and
-SMAC's RF + acquisition — it does *not* go through the SMAC loop, so the
-penalization mechanics are fully visible.
-
-    conda run -n bbo_lp python scripts/standalone_loop.py
-"""
-
 from __future__ import annotations
 
 import sys
 import warnings
 from pathlib import Path
 
+import matplotlib
+
+import matplotlib.pyplot as plt
+import numpy as np
+from ConfigSpace import ConfigurationSpace, Float
+
+from smac.acquisition.function.confidence_bound import LCB
+from smac.model.random_forest.random_forest import RandomForest
+from smac.utils.configspace import convert_configurations_to_array
+from bbo_lp_smac import penalizer as P
+
 warnings.filterwarnings("ignore")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import matplotlib
-
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from ConfigSpace import ConfigurationSpace, Float  # noqa: E402
-
-from smac.acquisition.function.confidence_bound import LCB  # noqa: E402
-from smac.model.random_forest.random_forest import RandomForest  # noqa: E402
-from smac.utils.configspace import convert_configurations_to_array  # noqa: E402
-
-from bbo_lp_smac import penalizer as P  # noqa: E402
 
 BATCH = 3
 GRID = 400
@@ -60,8 +46,7 @@ def main():
     acq = LCB(beta=4.0, update_beta=False)
     acq.update(model=model, eta=float(Yo.min()), num_data=len(obs), X=Xo)
 
-    # Dense grid of candidate configs built exactly on the x grid (via the
-    # normalized [0,1] configspace vector representation).
+    # Dense grid of candidate configs built exactly on the x grid (via the normalized [0,1] configspace vector representation).
     from ConfigSpace import Configuration
 
     xs = np.linspace(-3.0, 3.0, GRID)

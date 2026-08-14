@@ -1,6 +1,3 @@
-# Fresh environment for BBO-LP + SMAC3.
-# Create with:  conda env create -f environment.yml
-# (Python 3.11; 3.14 is too new for SMAC3's pyrfr/swig wheels.)
 name: bbo_lp
 channels:
   - conda-forge
@@ -9,7 +6,7 @@ dependencies:
   - pip
   - pip:
       - smac==2.4.0
-      - scikit-learn==1.6.1   # SMAC 2.4.0 needs >=1.6.1 AND sklearn.tree._tree.DTYPE
+      - scikit-learn==1.6.1
       - "numpy<2"
       - scipy
       - "pyarrow<17"

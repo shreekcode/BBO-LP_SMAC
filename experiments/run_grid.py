@@ -1,19 +1,3 @@
-"""Sweep the experiment matrix by launching ``run_experiment.py`` subprocesses.
-
-Each run is a fresh process so SMAC/Dask state never leaks between cells (and the
-cosmetic Dask-teardown delay doesn't compound).
-
-Examples
---------
-    # synthetic sweep
-    python experiments/run_grid.py --target cosines --acq UCB \
-        --batch-sizes 1 2 5 10 --seeds 0 1 2 --n-trials 120
-
-    # RF-on-OpenML sweep (needs network for the dataset)
-    python experiments/run_grid.py --target rf --task-id 31 --acq UCB \
-        --batch-sizes 1 5 10 --seeds 0 1 2 --walltime 600
-"""
-
 from __future__ import annotations
 
 import argparse

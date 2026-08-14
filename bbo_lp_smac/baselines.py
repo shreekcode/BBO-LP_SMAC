@@ -1,15 +1,3 @@
-"""Baseline batch maximizers for ablation against local penalization.
-
-* :class:`TopKMaximizer` — the naive "evaluate the top-``nb`` peaks of the
-  acquisition" strategy. Because the peaks cluster around the same mode, the
-  batch collapses (paper §1 / slide 12). This isolates the value of penalization.
-* :class:`RandomBatchMaximizer` — first element maximizes the acquisition, the
-  rest are random (the paper's ``Rand`` baseline).
-
-Both reuse the same candidate pool as :class:`LocalPenalizationMaximizer` and,
-like it, drop the random interleaving so the batch is exactly what we intend.
-"""
-
 from __future__ import annotations
 
 import numpy as np
@@ -28,7 +16,7 @@ from bbo_lp_smac.local_penalization_maximizer import build_candidate_pool
 
 
 class _BatchMaximizerBase(AbstractAcquisitionMaximizer):
-    """Shared plumbing: wrap a base search and drop random interleaving."""
+    #Shared plumbing: wrap a base search and drop random interleaving.
 
     def __init__(
         self,
@@ -53,7 +41,7 @@ class _BatchMaximizerBase(AbstractAcquisitionMaximizer):
         )
 
     @property
-    def acquisition_function(self) -> AbstractAcquisitionFunction | None:  # noqa: D102
+    def acquisition_function(self) -> AbstractAcquisitionFunction | None:
         return self._acquisition_function
 
     @acquisition_function.setter
@@ -68,18 +56,11 @@ class _BatchMaximizerBase(AbstractAcquisitionMaximizer):
         n_points: int | None = None,
         random_design: AbstractRandomDesign | None = None,
     ):
-        # No random interleaving: the batch must be exactly our selection.
+        #No random interleaving: the batch must be exactly our selection.
         return super().maximize(previous_configs, n_points=n_points, random_design=None)
 
 
 class TopKMaximizer(_BatchMaximizerBase):
-    """Naive top-``nb`` of the unpenalised acquisition (diversity ablation).
-
-    Uses the same union pool (local optima + dense random sample) as the LP
-    maximizer, then takes the highest-acquisition points — which cluster around
-    the best mode, demonstrating the collapse the penalizer avoids.
-    """
-
     def _maximize(self, previous_configs, n_points):
         if self._batch_size <= 1 or self._acquisition_function is None:
             return self._base._maximize(previous_configs, n_points)
@@ -92,7 +73,7 @@ class TopKMaximizer(_BatchMaximizerBase):
 
 
 class RandomBatchMaximizer(_BatchMaximizerBase):
-    """First element maximises acquisition; remaining ``nb-1`` are random (``Rand``)."""
+    #First element maximises acquisition; remaining nb-1 are random (Rand).
 
     def _maximize(self, previous_configs, n_points):
         if self._batch_size <= 1 or self._acquisition_function is None:

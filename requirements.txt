@@ -1,30 +1,13 @@
-# Core: SMAC3 pulls in ConfigSpace, scikit-learn, numpy, scipy, pyrfr, dask.
-# Pinned to the version targeted by the seminar.
 smac==2.4.0
-
-# Surrogate / target stack.
-# SMAC 2.4.0 requires scikit-learn>=1.6.1 (uses both sklearn.tree._tree.DTYPE,
-# removed in later versions, AND sklearn.utils.validation.validate_data, added
-# in 1.6) -> pin exactly 1.6.1. numpy must stay <2 for ABI consistency here.
 scikit-learn==1.6.1
 numpy<2
 scipy
 pyarrow<17
-
-# Parallel batch evaluation
 dask[distributed]
-
-# Benchmarks
 openml
-
-# Experiment harness + analysis
 pandas
 matplotlib
 pyyaml
-
-# Tests
 pytest
 
 # NOTE: Use a fresh Python 3.10 or 3.11 environment.
-# Python 3.14 (the existing `seminar` conda env) is too new for SMAC3's
-# pyrfr/swig wheels and will fail to install.

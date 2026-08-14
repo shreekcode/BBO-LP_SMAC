@@ -1,8 +1,3 @@
-"""Unit tests for the surrogate-agnostic BBO-LP math (``bbo_lp_smac.penalizer``).
-
-These need only numpy + scipy, so they run without SMAC installed.
-"""
-
 from __future__ import annotations
 
 import numpy as np
@@ -10,10 +5,7 @@ import pytest
 
 from bbo_lp_smac import penalizer as P
 
-
-# --------------------------------------------------------------------------- #
 # softplus
-# --------------------------------------------------------------------------- #
 def test_softplus_basic_values():
     assert P.softplus(0.0) == pytest.approx(np.log(2.0))
     # large positive -> ~ identity; large negative -> ~ 0
@@ -34,18 +26,13 @@ def test_softplus_is_monotone_and_positive():
     assert np.all(np.diff(ys) > 0)
 
 
-# --------------------------------------------------------------------------- #
 # distances
-# --------------------------------------------------------------------------- #
 def test_distances_to():
     X = np.array([[0.0, 0.0], [3.0, 4.0], [0.0, 1.0]])
     d = P.distances_to(np.array([0.0, 0.0]), X)
     assert d == pytest.approx([0.0, 5.0, 1.0])
 
-
-# --------------------------------------------------------------------------- #
 # local penalizer: range, monotonicity, limits
-# --------------------------------------------------------------------------- #
 def test_phi_in_unit_interval():
     dist = np.linspace(0, 20, 100)
     phi = P.local_penalizer(dist, mu_j=0.0, var_j=1.0, L=1.0, M=3.0)
@@ -82,10 +69,7 @@ def test_exclusion_radius_grows_when_point_far_from_max():
     # larger L shrinks the ball
     assert P.exclusion_radius(mu_j=-10.0, L=10.0, M=3.0) < r_far
 
-
-# --------------------------------------------------------------------------- #
 # M̂ estimation incl. SMAC minimisation -> maximisation mapping
-# --------------------------------------------------------------------------- #
 def test_M_obs_is_negative_min_cost():
     costs = np.array([0.3, 0.1, 0.5])
     assert P.max_in_maximization_convention(costs=costs, mode="obs") == pytest.approx(-0.1)
@@ -96,10 +80,7 @@ def test_M_mean_uses_predicted_means():
     M = P.max_in_maximization_convention(pred_mean_costs=pred, mode="mean")
     assert M == pytest.approx(-0.05)
 
-
-# --------------------------------------------------------------------------- #
 # L̂ estimation
-# --------------------------------------------------------------------------- #
 def test_lipschitz_data_recovers_linear_slope():
     x = np.linspace(0, 1, 11).reshape(-1, 1)
     y = 3.0 * x.ravel()  # exact slope 3
@@ -130,12 +111,8 @@ def test_lipschitz_grad_on_smooth_line():
     assert P.estimate_lipschitz_grad(x, mu) == pytest.approx(2.0, rel=1e-6)
 
 
-# --------------------------------------------------------------------------- #
 # End-to-end 1-D selection mechanic (the "right side" sign check)
-# --------------------------------------------------------------------------- #
 def test_penalization_shifts_argmax_to_second_mode():
-    """Two equal acquisition peaks at -5 and +5. After committing to one peak,
-    the penalized acquisition's argmax must move to the *other* peak."""
     grid = np.linspace(-10, 10, 401).reshape(-1, 1)
 
     def bump(centre):

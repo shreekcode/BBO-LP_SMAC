@@ -1,27 +1,3 @@
-"""``LocalPenalizationMaximizer`` — the SMAC glue for BBO-LP.
-
-This subclasses SMAC's :class:`AbstractAcquisitionMaximizer`. Instead of
-returning the single argmax of the acquisition, it returns a *batch* of
-``batch_size`` diverse configurations using the maximization-penalization loop
-of González et al. (2016): repeatedly take the argmax of the (soft-plus) penalised
-acquisition, then multiply the acquisition by a local penalizer ``φ(·; x_j)``
-around the just-chosen point.
-
-It wraps a stock :class:`LocalAndSortedRandomSearch` to generate the candidate
-pool (local-search optima + random samples) — we do **not** reimplement search;
-we only re-rank/select on top of it.
-
-How SMAC consumes the result (verified against SMAC 2.4.0 source):
-
-* ``AbstractAcquisitionMaximizer.maximize`` calls ``_maximize`` and yields the
-  configs **in the returned order** (no re-sort), so the first ``batch_size``
-  configs SMAC yields are exactly our penalised batch.
-* ``maximize`` would otherwise interleave random configs (~8% via
-  ``ChallengerList``); we pass ``random_design=None`` so the batch stays clean.
-* With ``ConfigSelector(retrain_after=batch_size)`` the surrogate is refit once
-  per batch — matching Algorithm 1's "fit once, then penalise ``nb`` times".
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -44,7 +20,7 @@ from bbo_lp_smac import penalizer as P
 
 logger = get_logger(__name__)
 
-# Cap the sample used for the (O(n^2)) Lipschitz estimate so it stays cheap.
+#cap the sample used for the (O(n^2)) Lipschitz estimate so it stays cheap.
 _MAX_L_SAMPLE = 512
 
 
@@ -56,14 +32,7 @@ def build_candidate_pool(
     n_points: int,
     n_random: int,
 ) -> tuple[list[Configuration], np.ndarray]:
-    """Build a candidate pool and its acquisition values.
-
-    ``LocalAndSortedRandomSearch._maximize`` returns only the *local-search
-    optima* (the acquisition's modes). We union those with a fresh random sample
-    so the pool both contains the good modes (for quality) and covers the space
-    (for diversity / a meaningful top-k ablation), then evaluate the acquisition
-    uniformly over the whole pool (consistent scalar values).
-    """
+    #Build a candidate pool of local optima + random samples.
     base_pairs = base._maximize(previous_configs, n_points)
     cfgs: list[Configuration] = [c for _, c in base_pairs]
     if n_random > 0:
@@ -74,31 +43,6 @@ def build_candidate_pool(
 
 
 class LocalPenalizationMaximizer(AbstractAcquisitionMaximizer):
-    """Batch acquisition maximizer via local penalization.
-
-    Parameters
-    ----------
-    configspace, acquisition_function, challengers, seed:
-        As in :class:`AbstractAcquisitionMaximizer`.
-    batch_size:
-        Number of configurations ``nb`` to select per call.
-    local_search_iterations:
-        Forwarded to the wrapped :class:`LocalAndSortedRandomSearch`.
-    L_mode:
-        ``"grad"`` (default) — ``L̂`` from finite differences of the surrogate
-        mean over a pool subsample (model-based, GP-LCA analogue, robust early).
-        ``"data"`` — ``L̂`` from pairwise slopes of the surrogate mean at the
-        already-evaluated configs.
-    M_mode:
-        ``"mean"`` (default) — ``M̂ = -min`` predicted mean over the pool.
-        ``"obs"``  — ``M̂ = -min`` predicted mean at evaluated configs.
-    lipschitz_quantile:
-        Optional quantile (e.g. ``0.9``) for a more robust, smaller ``L̂``.
-    interleave_random:
-        If ``True`` keep SMAC's random interleaving (contaminates the batch).
-        Default ``False`` — the penalizer provides diversity instead.
-    """
-
     def __init__(
         self,
         configspace: ConfigurationSpace,
@@ -122,7 +66,7 @@ class LocalPenalizationMaximizer(AbstractAcquisitionMaximizer):
         self._pool_random = int(pool_random)
         self._interleave_random = interleave_random
 
-        # Reused, unmodified candidate generator.
+        #Reused, unmodified candidate generator.
         self._base = LocalAndSortedRandomSearch(
             configspace,
             acquisition_function,
@@ -131,13 +75,12 @@ class LocalPenalizationMaximizer(AbstractAcquisitionMaximizer):
             seed=seed,
         )
 
-        # Diagnostics from the most recent selection (used by tests/plots).
+        #Diagnostics from the most recent selection (used by tests/plots).
         self.last_batch_info: dict[str, Any] = {}
 
-    # The facade sets ``maximizer.acquisition_function = ...`` after construction;
-    # propagate it to the wrapped base maximizer so both share the live instance.
+
     @property
-    def acquisition_function(self) -> AbstractAcquisitionFunction | None:  # noqa: D102
+    def acquisition_function(self) -> AbstractAcquisitionFunction | None:
         return self._acquisition_function
 
     @acquisition_function.setter
@@ -152,21 +95,18 @@ class LocalPenalizationMaximizer(AbstractAcquisitionMaximizer):
         n_points: int | None = None,
         random_design: AbstractRandomDesign | None = None,
     ):
-        """Yield configs in penalised-batch order; drop random interleaving by default."""
+        #Yield configs in penalised-batch order; drop random interleaving by default.
         rd = random_design if self._interleave_random else None
         return super().maximize(previous_configs, n_points=n_points, random_design=rd)
 
-    # ------------------------------------------------------------------ #
     # The batch selection itself
-    # ------------------------------------------------------------------ #
     def _maximize(
         self,
         previous_configs: list[Configuration],
         n_points: int,
     ) -> list[tuple[float, Configuration]]:
-        # 1) Candidate pool (local optima + random) with uniform acquisition values.
+        #1) Candidate pool (local optima + random) with uniform acquisition values.
         if self._batch_size <= 1 or self._acquisition_function is None:
-            # Sequential / no acquisition -> behave like the base maximizer.
             return self._base._maximize(previous_configs, n_points)
 
         pool_cfgs, acq = build_candidate_pool(
@@ -186,13 +126,13 @@ class LocalPenalizationMaximizer(AbstractAcquisitionMaximizer):
         mean, var = model.predict_marginalized(X)
         mean = np.asarray(mean, dtype=float).ravel()
         var = np.asarray(var, dtype=float).ravel()
-        mean_max = -mean  # maximisation convention: f = -cost
+        mean_max = -mean  #maximisation convention: f = -cost
 
-        # 2) Estimate M̂ and L̂.
+        #2) Estimate M̂ and L̂.
         M = self._estimate_M(mean, model, previous_configs)
         L = self._estimate_L(X, mean, model, previous_configs)
 
-        # 3) Maximisation-penalisation loop.
+        #3) Maximisation-penalisation loop.
         a = P.softplus(acq).astype(float)
         n_select = min(self._batch_size, len(pool_cfgs))
         chosen: list[int] = []
@@ -202,11 +142,11 @@ class LocalPenalizationMaximizer(AbstractAcquisitionMaximizer):
             dist = P.distances_to(X[i], X)
             phi = P.local_penalizer(dist, mu_j=mean_max[i], var_j=var[i], L=L, M=M)
             a = a * phi
-            a[i] = -np.inf  # guarantee distinct picks
+            a[i] = -np.inf
 
         chosen_set = set(chosen)
         batch = [(float(acq[i]), pool_cfgs[i]) for i in chosen]
-        # Fallback tail: remaining pool by descending acquisition.
+        #Fallback tail: remaining pool by descending acquisition.
         order = np.argsort(acq)[::-1]
         tail = [(float(acq[i]), pool_cfgs[i]) for i in order if i not in chosen_set]
 
@@ -219,9 +159,7 @@ class LocalPenalizationMaximizer(AbstractAcquisitionMaximizer):
         }
         return batch + tail
 
-    # ------------------------------------------------------------------ #
     # M̂ / L̂ helpers
-    # ------------------------------------------------------------------ #
     def _estimate_M(self, pool_mean, model, previous_configs) -> float:
         if self._M_mode == "obs" and len(previous_configs) > 0:
             X_obs = convert_configurations_to_array(previous_configs)
@@ -235,8 +173,8 @@ class LocalPenalizationMaximizer(AbstractAcquisitionMaximizer):
             y_obs = model.predict_marginalized(X_obs)[0].ravel()
             return P.estimate_lipschitz_data(X_obs, y_obs, quantile=self._lipschitz_quantile)
 
-        # "grad" (default): finite differences of the surrogate mean over a pool
-        # subsample (cheap, robust even with few observations).
+        #"grad" (default): finite differences of the surrogate mean over a pool
+        #subsample (cheap, robust even with few observations).
         n = X_pool.shape[0]
         if n > _MAX_L_SAMPLE:
             idx = self._rng.choice(n, size=_MAX_L_SAMPLE, replace=False)

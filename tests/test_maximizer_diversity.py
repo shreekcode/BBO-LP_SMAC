@@ -1,27 +1,19 @@
-"""Core scientific check: given the *same* trained surrogate, local penalization
-produces a more diverse batch than naive top-k.
-
-Needs SMAC installed -> run in the ``bbo_lp`` env. Skipped automatically if SMAC
-is unavailable so the lightweight ``test_penalizer`` suite still runs anywhere.
-"""
-
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-smac = pytest.importorskip("smac")
+from smac.acquisition.function.expected_improvement import EI
+from smac.model.random_forest.random_forest import RandomForest
+from smac.utils.configspace import convert_configurations_to_array
 
-from smac.acquisition.function.expected_improvement import EI  # noqa: E402
-from smac.model.random_forest.random_forest import RandomForest  # noqa: E402
-from smac.utils.configspace import convert_configurations_to_array  # noqa: E402
-
-from bbo_lp_smac.baselines import RandomBatchMaximizer, TopKMaximizer  # noqa: E402
-from bbo_lp_smac.local_penalization_maximizer import (  # noqa: E402
+from bbo_lp_smac.baselines import RandomBatchMaximizer, TopKMaximizer
+from bbo_lp_smac.local_penalization_maximizer import (
     LocalPenalizationMaximizer,
 )
-from bbo_lp_smac import targets  # noqa: E402
+from bbo_lp_smac import targets
 
+smac = pytest.importorskip("smac")
 
 def _mean_pairwise_distance(configs) -> float:
     X = convert_configurations_to_array(list(configs))
@@ -38,7 +30,6 @@ def _trained_setup(nb: int):
     fn = targets.cosines
     rng = np.random.default_rng(0)
 
-    # A handful of observations to give the surrogate some structure.
     configs = cs.sample_configuration(25)
     X = convert_configurations_to_array(configs)
     Y = np.array([[fn(c)] for c in configs], dtype=float)

@@ -1,23 +1,3 @@
-"""Strictly-synchronous batch driver for :class:`BatchLPFacade`.
-
-SMAC's native ``facade.optimize()`` runs a *pipelined-asynchronous* loop: the
-moment one worker finishes it asks for and submits a fresh trial, so the ``nb``
-members of a batch are never all "in flight" at the same time. That breaks the
-core assumption behind local penalization (González et al. 2016), whose batch is
-constructed as if all ``nb`` points were pending simultaneously.
-
-This driver restores that assumption with a **barrier**:
-
-1. ``ask()`` ``nb`` times. With ``ConfigSelector(retrain_after=nb)`` this drains
-   the whole penalized batch from a *single* surrogate fit — no refit mid-batch.
-2. ``submit_trial`` all ``nb`` at once (n_workers == nb → true parallel eval).
-3. **Wait for every one of them to return** (the barrier).
-4. ``tell()`` all ``nb`` results, which triggers the refit for the next round.
-
-It reuses SMAC's runner (Dask when ``n_workers > 1``, serial otherwise) and the
-facade's ``ask``/``tell`` — no component is reimplemented.
-"""
-
 from __future__ import annotations
 
 import time
@@ -34,12 +14,7 @@ def optimize_synchronous(
     n_trials: int | None = None,
     walltime: float | None = None,
 ) -> Configuration | list[Configuration]:
-    """Drive ``smac`` with strictly synchronous batches of ``batch_size``.
-
-    Exactly one of ``n_trials`` / ``walltime`` should bound the run (both may be
-    given; whichever is hit first stops the loop). Returns the incumbent(s),
-    matching :meth:`AbstractFacade.optimize`.
-    """
+    #Run a synchronous batch optimization loop with the given SMAC facade.
     opt = smac.optimizer
     runner = opt._runner
 
@@ -54,7 +29,7 @@ def optimize_synchronous(
         if walltime is not None and (time.time() - t0) >= walltime:
             break
 
-        # 1) Drain a full penalized batch from one surrogate fit.
+        # Drain a full penalized batch from one surrogate fit.
         infos = []
         for _ in range(batch_size):
             try:
@@ -64,18 +39,18 @@ def optimize_synchronous(
         if not infos:
             break
 
-        # 2) Submit the whole batch in parallel.
+        # Submit the whole batch in parallel.
         for info in infos:
             runner.submit_trial(info)
 
-        # 3) Barrier: block until *every* submitted trial has returned.
+        # Barrier: block until *every* submitted trial has returned.
         results = []
         while runner.is_running():
             runner.wait()
             results.extend(runner.iter_results())
         results.extend(runner.iter_results())  # drain any already-done tail
 
-        # 4) Tell all results (fires callbacks + triggers the next-round refit).
+        # Tell all results (fires callbacks + triggers the next-round refit).
         for info, value in results:
             smac.tell(info, value)
             n_done += 1

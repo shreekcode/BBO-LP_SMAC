@@ -1,24 +1,11 @@
-"""Target functions and their configuration spaces.
-
-Two stages:
-
-* **Synthetic** (fast, no network): ``branin``, ``cosines``, ``gsobol`` — cheap,
-  multi-modal functions to validate batch diversity and reproduce the paper
-  qualitatively. All are written in SMAC's *minimisation* convention.
-* **Headline**: ``rf_cv_error`` — sklearn ``RandomForestClassifier`` cross-
-  validation error on an OpenML task. Built so the per-eval callable is
-  picklable (module-level function + ``functools.partial``) and therefore safe
-  to ship to Dask workers.
-
-Every target has signature ``f(config, seed=0) -> float`` (lower is better) and a
-matching ``*_space()`` returning a ``ConfigurationSpace``.
-"""
-
 from __future__ import annotations
 
 import math
 from functools import partial
 from typing import Callable
+
+import openml  
+import pandas as pd
 
 import numpy as np
 from ConfigSpace import (
@@ -30,9 +17,7 @@ from ConfigSpace import (
 )
 
 
-# --------------------------------------------------------------------------- #
 # Synthetic: Branin (2-D, three global minima ~ 0.397887)
-# --------------------------------------------------------------------------- #
 def branin_space(seed: int = 0) -> ConfigurationSpace:
     cs = ConfigurationSpace(seed=seed)
     cs.add([Float("x0", (-5.0, 10.0)), Float("x1", (0.0, 15.0))])
@@ -45,10 +30,7 @@ def branin(config, seed: int = 0) -> float:
     r, s, t = 6.0, 10.0, 1.0 / (8 * math.pi)
     return float(a * (x1 - b * x0**2 + c * x0 - r) ** 2 + s * (1 - t) * math.cos(x0) + s)
 
-
-# --------------------------------------------------------------------------- #
 # Synthetic: Cosines (2-D, multi-modal; GPyOpt's cosines, minimisation form)
-# --------------------------------------------------------------------------- #
 def cosines_space(seed: int = 0) -> ConfigurationSpace:
     cs = ConfigurationSpace(seed=seed)
     cs.add([Float("x0", (0.0, 1.0)), Float("x1", (0.0, 1.0))])
@@ -62,10 +44,7 @@ def cosines(config, seed: int = 0) -> float:
     # GPyOpt maximises (1 - g); SMAC minimises, so return -(1 - g) = g - 1.
     return float(g - 1.0)
 
-
-# --------------------------------------------------------------------------- #
 # Synthetic: gSobol (d-dimensional, multi-modal; minimisation)
-# --------------------------------------------------------------------------- #
 def gsobol_space(d: int = 2, seed: int = 0) -> ConfigurationSpace:
     cs = ConfigurationSpace(seed=seed)
     cs.add([Float(f"x{i}", (0.0, 1.0)) for i in range(d)])
@@ -79,13 +58,8 @@ def gsobol(config, seed: int = 0, a: float = 1.0) -> float:
         prod *= (abs(4.0 * x - 2.0) + a) / (1.0 + a)
     return float(prod)
 
-
-# --------------------------------------------------------------------------- #
 # Headline: sklearn RandomForest on an OpenML task
-# --------------------------------------------------------------------------- #
 def rf_space(seed: int = 0) -> ConfigurationSpace:
-    """Mixed numeric + categorical + conditional space (exercises the distance
-    heuristic over a realistic AC configuration space)."""
     cs = ConfigurationSpace(seed=seed)
     n_estimators = Integer("n_estimators", (10, 200), default=100)
     max_depth = Integer("max_depth", (1, 30), default=10)
@@ -107,7 +81,7 @@ def rf_space(seed: int = 0) -> ConfigurationSpace:
             max_samples,
         ]
     )
-    # max_samples is only active when bootstrap is True (a real conditional).
+    # max_samples is only active when bootstrap is True.
     cs.add(EqualsCondition(max_samples, bootstrap, True))
     return cs
 
@@ -119,15 +93,13 @@ _DATA_CACHE: dict[int, tuple[np.ndarray, np.ndarray]] = {}
 def _load_openml_task(task_id: int) -> tuple[np.ndarray, np.ndarray]:
     if task_id in _DATA_CACHE:
         return _DATA_CACHE[task_id]
-    import openml  # imported lazily; only needed for the headline experiments
-    import pandas as pd
 
     task = openml.tasks.get_task(task_id)
     dataset = task.get_dataset()
     X, y, _, _ = dataset.get_data(
         target=dataset.default_target_attribute, dataset_format="dataframe"
     )
-    # Encode categoricals -> numeric; impute NaNs simply (RF-friendly).
+    #Encode categoricals -> numeric; impute NaNs simply (RF-friendly).
     X = pd.get_dummies(X, dummy_na=True)
     X = X.fillna(X.median(numeric_only=True)).to_numpy(dtype=float)
     y = pd.Series(y).astype("category").cat.codes.to_numpy()
@@ -136,7 +108,6 @@ def _load_openml_task(task_id: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def rf_cv_error(config, seed: int = 0, task_id: int = 31, n_folds: int = 3) -> float:
-    """Cross-validation error (1 - accuracy) of an RF on an OpenML task."""
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.model_selection import StratifiedKFold, cross_val_score
 
@@ -150,18 +121,9 @@ def rf_cv_error(config, seed: int = 0, task_id: int = 31, n_folds: int = 3) -> f
     return float(1.0 - scores.mean())
 
 
-# --------------------------------------------------------------------------- #
 # Dispatcher
-# --------------------------------------------------------------------------- #
 def get_target(name: str, **kwargs) -> tuple[ConfigurationSpace, Callable, dict]:
-    """Return ``(configspace, target_fn, meta)`` for a named target.
-
-    Examples
-    --------
-    >>> cs, fn, meta = get_target("branin")
-    >>> cs, fn, meta = get_target("gsobol", d=5)
-    >>> cs, fn, meta = get_target("rf", task_id=31, n_folds=3)
-    """
+    #Return (configspace, target_fn, meta) for a named target.
     name = name.lower()
     seed = kwargs.get("seed", 0)
     if name == "branin":

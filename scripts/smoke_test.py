@@ -1,11 +1,3 @@
-"""SMAC smoke test: run a trivial HPO sequentially and in parallel.
-
-Confirms (a) the SMAC install works end-to-end and (b) the Dask parallel runner
-engages when ``n_workers > 1`` *before* we add any BBO-LP code. Run with:
-
-    conda run -n bbo_lp python scripts/smoke_test.py
-"""
-
 from __future__ import annotations
 
 import os
@@ -16,7 +8,7 @@ from smac import HyperparameterOptimizationFacade, Scenario
 
 
 def quadratic(config, seed: int = 0) -> float:
-    # Simple bowl with optimum at the origin; tiny sleep simulates eval cost.
+    #Simple bowl with optimum at the origin; tiny sleep simulates eval cost.
     time.sleep(0.05)
     return float(config["x"] ** 2 + config["y"] ** 2)
 

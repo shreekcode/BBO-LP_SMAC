@@ -1,20 +1,3 @@
-"""Run a single batch-BO configuration and save its incumbent trajectory.
-
-Primary engine: SMAC's native parallel loop (``facade.optimize()`` with
-``n_workers = batch_size`` -> Dask runner). This is the genuine "batch BO
-integrated into SMAC" path and measures the headline metric, incumbent quality
-vs. wall-clock.
-
-Examples
---------
-    python experiments/run_experiment.py --target cosines --method lp  --acq UCB --batch-size 5 --seed 0 --n-trials 120
-    python experiments/run_experiment.py --target cosines --method seq --acq UCB --batch-size 1 --seed 0 --n-trials 120
-    python experiments/run_experiment.py --target gsobol --dim 5 --method lp --batch-size 10 --walltime 300
-    python experiments/run_experiment.py --target rf --task-id 31 --method lp --batch-size 10 --walltime 600
-
-Use ``experiments/run_grid.py`` (or a shell loop) to sweep the full matrix.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -30,12 +13,12 @@ warnings.filterwarnings("ignore")
 # Make the package importable when run as a script.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from smac import Scenario  # noqa: E402
+from smac import Scenario
 
-from bbo_lp_smac.facade import BatchLPFacade  # noqa: E402
-from bbo_lp_smac.sync_driver import optimize_synchronous  # noqa: E402
-from bbo_lp_smac.trajectory import TrajectoryCallback  # noqa: E402
-from bbo_lp_smac import targets  # noqa: E402
+from bbo_lp_smac.facade import BatchLPFacade
+from bbo_lp_smac.sync_driver import optimize_synchronous
+from bbo_lp_smac.trajectory import TrajectoryCallback
+from bbo_lp_smac import targets
 
 
 def parse_args(argv=None):
@@ -148,7 +131,7 @@ def main(argv=None):
 
 if __name__ == "__main__":
     main()
-    # Results are already on disk. Skip SMAC's slow (~60s) Dask-client __del__
+    # Results are already on disk.
     # teardown, which otherwise dominates the wall-clock of a grid sweep.
     sys.stdout.flush()
     sys.stderr.flush()
